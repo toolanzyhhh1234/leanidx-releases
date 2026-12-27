@@ -1,0 +1,17 @@
+Leanidx
+Copyright 2026 Leanidx contributors
+
+The Leanidx engine, embedded Standard symbolic ranker and VS Code extension
+are released under the Apache License, Version 2.0. See LICENSE.
+Third-party components retain their respective licenses.
+
+Standard uses a 42-feature numerical ranking model trained using processed
+Lean proof states and premise labels from the LeanDojo Hammer dataset by
+Hanwen Zhu and contributors, licensed under CC BY 2.0.
+https://huggingface.co/datasets/hanwenzhu/leandojo_data_hammer/tree/948836e99fe11a2a42e8db0d787dbdd15628a887
+https://creativecommons.org/licenses/by/2.0/
+
+The original Lean, Mathlib and dependency sources have separate licenses.
+https://huggingface.co/datasets/hanwenzhu/leandojo_data_hammer/tree/948836e99fe11a2a42e8db0d787dbdd15628a887/licenses
+This distribution includes the trained trees. It contains no training corpus.
+No endorsement by the original authors is implied.

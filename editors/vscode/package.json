@@ -1,0 +1,156 @@
+{
+  "name": "leanidx",
+  "displayName": "Leanidx",
+  "description": "Search Lean declarations and find premises for a proof goal using a local CPU index.",
+  "version": "0.4.10",
+  "publisher": "toolanzyhhh1234",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "https://github.com/toolanzyhhh1234/leanidx-releases.git", "directory": "editors/vscode" },
+  "files": [
+    "README.md", "LICENSE", "media/search.svg",
+    "src/catalog.js", "src/context.js", "src/download.js", "src/extension.js",
+    "src/packs.js", "src/session.js", "src/setup.js", "src/target.js"
+  ],
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Other"],
+  "keywords": ["Lean 4", "Mathlib", "theorem", "search"],
+  "main": "./src/extension.js",
+  "extensionKind": ["workspace"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false, "description": "Leanidx launches a local CLI to read Lean sources." },
+    "virtualWorkspaces": { "supported": false }
+  },
+  "scripts": { "test": "node --test test/*.test.js" },
+  "contributes": {
+    "commands": [
+      { "command": "leanidx.installMathlib", "title": "Install Mathlib Pack", "category": "Leanidx", "icon": "$(package)" },
+      { "command": "leanidx.setup", "title": "Set Up Leanidx", "category": "Leanidx", "icon": "$(gear)" },
+      { "command": "leanidx.search", "title": "Search Declarations", "category": "Leanidx", "icon": "$(search)" },
+      { "command": "leanidx.premises", "title": "Find Premises for Goal", "category": "Leanidx", "icon": "$(lightbulb)" },
+      { "command": "leanidx.start", "title": "Start Project Index", "category": "Leanidx", "icon": "$(database)" },
+      { "command": "leanidx.refresh", "title": "Refresh Results", "category": "Leanidx", "icon": "$(refresh)" },
+      { "command": "leanidx.cancel", "title": "Cancel and Stop Project", "category": "Leanidx", "icon": "$(close)" },
+      { "command": "leanidx.stop", "title": "Stop Project", "category": "Leanidx", "icon": "$(debug-stop)" },
+      { "command": "leanidx.open", "title": "Open Declaration", "category": "Leanidx" },
+      { "command": "leanidx.copy", "title": "Copy Declaration Name", "category": "Leanidx", "icon": "$(copy)" },
+      { "command": "leanidx.insert", "title": "Insert Name at Cursor", "category": "Leanidx", "icon": "$(insert)" },
+      { "command": "leanidx.apply", "title": "Apply Premise in Proof", "category": "Leanidx", "icon": "$(play)" },
+      { "command": "leanidx.log", "title": "Show Output", "category": "Leanidx" }
+    ],
+    "viewsContainers": {
+      "activitybar": [{ "id": "leanidx", "title": "Leanidx", "icon": "media/search.svg" }]
+    },
+    "views": {
+      "leanidx": [{ "id": "leanidx.results", "name": "Results", "contextualTitle": "Leanidx" }]
+    },
+    "viewsWelcome": [{
+      "view": "leanidx.results",
+      "contents": "Find declarations by name, notation or description.\n[Search Declarations](command:leanidx.search)\nUse a selection or the Lean goal at the cursor to find premises in scope.\n[Find Premises for Goal](command:leanidx.premises)\nThe first query starts a local index for this project.\n[Set Up Leanidx](command:leanidx.setup)\nCheck Mathlib packs or choose a retrieval mode.",
+      "when": "!leanidx.hasQuery"
+    }],
+    "keybindings": [
+      { "command": "leanidx.copy", "key": "ctrl+c", "mac": "cmd+c", "when": "focusedView == leanidx.results && listFocus && !inputFocus" },
+      { "command": "leanidx.insert", "key": "ctrl+enter", "mac": "cmd+enter", "when": "focusedView == leanidx.results && listFocus && !inputFocus" }
+    ],
+    "menus": {
+      "editor/context": [
+        { "command": "leanidx.search", "when": "resourceExtname == .lean", "group": "leanidx@1" },
+        { "command": "leanidx.premises", "when": "resourceExtname == .lean", "group": "leanidx@2" }
+      ],
+      "editor/title": [
+        { "command": "leanidx.search", "when": "resourceExtname == .lean", "group": "navigation@80" },
+        { "command": "leanidx.premises", "when": "resourceExtname == .lean", "group": "navigation@81" }
+      ],
+      "view/title": [
+        { "command": "leanidx.search", "when": "view == leanidx.results", "group": "navigation@1" },
+        { "command": "leanidx.premises", "when": "view == leanidx.results", "group": "navigation@2" },
+        { "command": "leanidx.refresh", "when": "view == leanidx.results && leanidx.hasQuery && !leanidx.busy", "group": "navigation@3" },
+        { "command": "leanidx.cancel", "when": "view == leanidx.results && leanidx.busy", "group": "navigation@3" },
+        { "command": "leanidx.installMathlib", "when": "view == leanidx.results" },
+        { "command": "leanidx.setup", "when": "view == leanidx.results" },
+        { "command": "leanidx.start", "when": "view == leanidx.results" },
+        { "command": "leanidx.stop", "when": "view == leanidx.results" },
+        { "command": "leanidx.log", "when": "view == leanidx.results" }
+      ],
+      "view/item/context": [
+        { "command": "leanidx.copy", "when": "view == leanidx.results && (viewItem == hit || viewItem == premise)", "group": "inline@1" },
+        { "command": "leanidx.insert", "when": "view == leanidx.results && (viewItem == hit || viewItem == premise)", "group": "inline@2" },
+        { "command": "leanidx.apply", "when": "view == leanidx.results && viewItem == premise", "group": "inline@3" },
+        { "command": "leanidx.open", "when": "view == leanidx.results && (viewItem == hit || viewItem == premise)", "group": "navigation" }
+      ],
+      "commandPalette": [
+        { "command": "leanidx.open", "when": "false" },
+        { "command": "leanidx.copy", "when": "false" },
+        { "command": "leanidx.insert", "when": "false" },
+        { "command": "leanidx.apply", "when": "false" },
+        { "command": "leanidx.refresh", "when": "leanidx.hasQuery && !leanidx.busy" },
+        { "command": "leanidx.cancel", "when": "leanidx.busy" }
+      ]
+    },
+    "configuration": {
+      "title": "Leanidx",
+      "properties": {
+        "leanidx.executable": {
+          "type": "string", "default": "", "scope": "machine",
+          "description": "Absolute path to the leanidx executable on the workspace host. Leave empty to search PATH."
+        },
+        "leanidx.indexDirectory": {
+          "type": "string", "default": "", "scope": "machine",
+          "description": "Optional absolute path to a prebuilt index for a single-folder window. Read only. Run the CLI watcher separately to refresh it."
+        },
+        "leanidx.mathlibPackSource": {
+          "type": "string", "default": "", "scope": "machine",
+          "description": "Optional absolute folder or trusted HTTPS base URL on the workspace host for cataloged Mathlib packs. Leave empty for manual ZIP selection. Downloads require an explicit selection. Mirrors must serve files directly without credentials, query strings or redirects."
+        },
+        "leanidx.includeDependencies": {
+          "type": "boolean", "default": true, "scope": "machine",
+          "description": "Include installed Lake dependencies in managed indexes. The first Mathlib build can take several minutes."
+        },
+        "leanidx.pollDependencies": {
+          "type": "boolean", "default": false, "scope": "machine",
+          "description": "Rescan dependencies on each managed build and at one-second idle intervals. Useful on Windows drives under WSL2 when file events are missed. Can increase disk activity substantially for Mathlib. Requires Include Dependencies."
+        },
+        "leanidx.toolchainDirectory": {
+          "type": "string", "default": "", "scope": "machine",
+          "description": "Optional absolute path to the matching Lean toolchain's src/lean directory (containing Init.lean). Enable Include Dependencies to index it. Allows navigation to its sources."
+        },
+        "leanidx.managedProfile": {
+          "type": "string", "default": "sparse-both", "scope": "machine",
+          "enum": ["sparse-both", "hpsearch", "baseline", "sparse-bag"],
+          "enumItemLabels": ["Standard", "Enhanced", "Basic", "Sparse token overlap"],
+          "enumDescriptions": [
+            "Recommended. Uses mathematical symbols, structure and proof citations. No downloads.",
+            "Adds semantic matching. Requires the Enhanced model bundle and ONNX Runtime CPU.",
+            "Uses keywords and proof citations without a trained model.",
+            "Advanced option. Uses the token overlap ranker from a trusted local bundle."
+          ],
+          "description": "Retrieval mode for managed indexes. Prebuilt indexes use their stored mode."
+        },
+        "leanidx.ortLibrary": {
+          "type": "string", "default": "", "scope": "machine",
+          "description": "Absolute path to a trusted ONNX Runtime CPU shared library for the native CLI. Leave empty to use LEANIDX_ORT_LIB."
+        },
+        "leanidx.premiseBundle": {
+          "type": "string", "default": "", "scope": "machine",
+          "description": "Absolute path to a trusted local model bundle for Enhanced or Sparse token overlap. Standard and Basic ignore this setting."
+        },
+        "leanidx.denseBackend": {
+          "type": "string", "enum": ["cpu", "metal", "cuda"], "default": "cpu", "scope": "machine",
+          "description": "Backend for dense premise similarity. Experimental Metal (Apple Silicon) and CUDA (NVIDIA) fall back to CPU. Encoding stays on CPU."
+        },
+        "leanidx.retrievalThreads": {
+          "type": "integer", "default": 1, "minimum": 1, "maximum": 4, "scope": "machine",
+          "description": "CPU threads per reader and managed dense indexer. Use 1 to minimize CPU contention with Lean."
+        },
+        "leanidx.excludePrivate": {
+          "type": "boolean", "default": false, "scope": "machine",
+          "description": "Hide explicitly private declarations in search and premises, keeping earlier helpers in the current module for scoped goals."
+        },
+        "leanidx.resultLimit": {
+          "type": "integer", "default": 20, "minimum": 1, "maximum": 100,
+          "description": "Number of results per query."
+        }
+      }
+    }
+  }
+}
