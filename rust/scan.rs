@@ -657,6 +657,8 @@ mod tests {
     #[cfg(all(windows, target_arch = "x86_64"))]
     #[test]
     fn windows_idle_wakes_and_rearms_for_nested_changes() -> Result<()> {
+        use std::io::Write;
+
         let temp = tempfile::tempdir()?;
         let root = temp.path().join("project Ω");
         let folder = root.join("Sub");
@@ -664,19 +666,35 @@ mod tests {
         let file = folder.join("Local.lean");
         fs::write(&file, "def x := 1")?;
         let mut watcher = Watcher::default();
-        let read = |w: &mut Watcher| w.scan(&root, false, None, Duration::ZERO);
-        let initial = read(&mut watcher)?;
-        assert!(watcher.wait_quiet(Duration::from_millis(30)));
-        fs::write(&file, "def x := 2")?;
+        // The first enumeration on NTFS can itself signal a last-write
+        // notification for Sub. Like the writer after publication, re-arm
+        // and require an identical follow-up scan before testing idleness.
+        let stable = |w: &mut Watcher| -> Result<Vec<Source>> {
+            let files = w.scan(&root, false, None, Duration::ZERO)?;
+            assert_eq!(w.scan(&root, false, None, Duration::ZERO)?, files);
+            assert!(w.wait_quiet(Duration::from_millis(30)));
+            Ok(files)
+        };
+        let initial = stable(&mut watcher)?;
+        assert_eq!(initial[0].hash, digest(b"def x := 1"));
+        // Overwrite in place without truncation so size notifications
+        // alone cannot satisfy the wake-up assertion.
+        for value in [2, 5, 7, 3, 9, 0] {
+            let bytes = format!("def x := {value}");
+            OpenOptions::new()
+                .write(true)
+                .open(&file)?
+                .write_all(bytes.as_bytes())?;
+        }
         assert!(!watcher.wait_quiet(Duration::from_secs(2)));
-        assert_ne!(read(&mut watcher)?, initial);
-        assert!(watcher.wait_quiet(Duration::from_millis(30)));
+        let edited = stable(&mut watcher)?;
+        assert_eq!(edited[0].hash, digest(b"def x := 0"));
         fs::rename(&file, folder.join("Moved.lean"))?;
         assert!(!watcher.wait_quiet(Duration::from_secs(2)));
-        assert_eq!(read(&mut watcher)?[0].module, "Sub.Moved");
+        assert_eq!(stable(&mut watcher)?[0].module, "Sub.Moved");
         fs::write(root.join(".leanidxignore"), "Sub/")?;
         assert!(!watcher.wait_quiet(Duration::from_secs(2)));
-        assert!(read(&mut watcher)?.is_empty());
+        assert!(stable(&mut watcher)?.is_empty());
         Ok(())
     }
 

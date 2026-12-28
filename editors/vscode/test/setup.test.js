@@ -170,3 +170,75 @@ test('deferred Mathlib setup lists packs without scanning or claiming compatibil
     assert.equal(f.reports.at(-1).profile, 'hpsearch')
     assert.match(f.messages[1], /Compatible Mathlib pack detected/)
 })
+
+const enhanced = {installed: false, bytes: 148621928, model_file: 'model.zip', runtime_file: 'runtime.whl'}
+function managedOptions(install, installed = false) {
+    return {probe: async () => ({mathlib: {}, enhanced: {...enhanced, installed}}), install}
+}
+
+test('managed Enhanced needs a deliberate download choice, keeps settings unchanged on cancellation or failure', async t => {
+    const f = await fixture(t)
+    const before = {...f.values}
+    f.picks.splice(1)
+    await f.run(managedOptions(() => assert.fail('no consent')))
+    assert.match(f.menus[1].items[0].description, /142 MiB/)
+    assert.match(f.menus[1].items[0].detail, /Hugging Face/)
+    f.picks.push('Enhanced', 'Download and enable Enhanced')
+    await f.run(managedOptions(async () => false))
+    f.picks.push('Enhanced', 'Download and enable Enhanced')
+    await assert.rejects(f.run(managedOptions(async () => { throw new Error('bad digest') })), /bad digest/)
+    assert.deepEqual(f.values, before)
+    assert.deepEqual(f.updates, [])
+})
+
+test('damaged Enhanced offers repair instructions and preserves custom settings', async t => {
+    const f = await fixture(t)
+    f.values.premiseBundle = f.cwd
+    f.picks[1] = 'Enhanced needs repair'
+    await f.run({
+        probe: async () => ({mathlib: {}, enhanced: {...enhanced, damaged: true, problem: 'Move desktop.ini aside.'}}),
+        install: () => assert.fail('cannot install over damaged files')
+    })
+    assert.deepEqual(f.menus[1].items.map(x => x.label), ['Enhanced needs repair', 'Use custom paths'])
+    assert.match(f.messages[0], /leanidx uninstall enhanced/)
+    assert.match(f.messages[0], /desktop\.ini/)
+    assert.deepEqual(f.updates, [])
+})
+
+test('verified managed install selects the native cache rather than trusting a persisted library path', async t => {
+    const f = await fixture(t)
+    f.values.premiseBundle = f.cwd
+    f.values.ortLibrary = process.execPath
+    f.picks.splice(1, 1, 'Download and enable Enhanced', 'Save and start indexing')
+    let calls = 0
+    const start = await f.run(managedOptions(async ({local, reuse}) => {
+        calls++
+        assert.equal(local, undefined)
+        assert.ok(!reuse)
+        return true
+    }))
+    assert.equal(calls, 1)
+    assert.equal(start, true)
+    assert.deepEqual(f.updates, ['premiseBundle', 'ortLibrary', 'managedProfile'])
+    assert.equal(f.values.premiseBundle, '')
+    assert.equal(f.values.ortLibrary, '')
+    assert.equal(f.values.managedProfile, 'hpsearch')
+})
+
+test('reuse and local installation are offline, custom paths keep the original trusted probe', async t => {
+    for (const action of ['Use installed Enhanced', 'Install from a local folder', 'Use custom paths']) {
+        const f = await fixture(t)
+        f.picks.splice(1, 0, action)
+        let options
+        const custom = action === 'Use custom paths'
+        const reuse = action === 'Use installed Enhanced'
+        await f.run(managedOptions(async o => { options = o; return true }, reuse))
+        if (custom) {
+            assert.equal(options, undefined)
+            assert.equal(f.values.premiseBundle, f.cwd)
+            assert.equal(f.values.ortLibrary, process.execPath)
+        } else if (reuse) assert.equal(options.reuse, true)
+        else assert.equal(options.local, f.cwd)
+        assert.equal(f.values.managedProfile, 'hpsearch')
+    }
+})

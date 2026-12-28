@@ -18,6 +18,7 @@
 mod cuda;
 mod disk;
 mod engine;
+mod enhanced;
 mod graph_delta;
 mod inference;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -54,7 +55,7 @@ use std::{
 struct Cli {
     #[command(subcommand)]
     command: Command,
-    /// All native operations use local data.
+    /// Disallow downloads even during explicit Enhanced installation.
     #[arg(long, global = true)]
     offline: bool,
     #[arg(long, global = true)]
@@ -85,6 +86,20 @@ struct ReadArgs {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Install the pinned Enhanced model and CPU runtime. Only this command downloads.
+    Install {
+        model: enhanced::Model,
+        /// Read the original model ZIP and runtime wheel from this folder instead.
+        #[arg(long)]
+        from: Option<PathBuf>,
+        /// Cancel installation when the controlling editor closes stdin.
+        #[arg(long)]
+        stop_on_eof: bool,
+    },
+    /// Discover the managed installation or test both encoders offline.
+    Models { action: enhanced::Action },
+    /// Remove only the managed Enhanced installation, keeping all indexes and custom paths.
+    Uninstall { model: enhanced::Model },
     /// Build or refresh a project snapshot from Lean sources.
     Index(writer::Options),
     /// Prepare a new offline pack from a trusted pinned Git checkout.
@@ -208,6 +223,17 @@ impl Settings {
         }
         if profile == symbolic::PROFILE && self.bundle.is_none() {
             return Models::from_sparse(profile, symbolic::WEIGHTS.to_vec()).map(Some);
+        }
+        if profile == "hpsearch" && self.bundle.is_none() {
+            let (bundle, ort) = enhanced::paths()?;
+            return Models::load(
+                profile,
+                &bundle,
+                Some(&ort),
+                self.threads,
+                prepare_documents,
+            )
+            .map(Some);
         }
         let bundle = self
             .bundle
@@ -366,10 +392,11 @@ impl<'a> Reader<'a> {
             *code = "incompatible_model";
             if !self.loaded[0] && self.models.is_none() {
                 if c.profile.starts_with("hpsearch")
-                    && (self.opts.bundle.is_none() || self.opts.ort.is_none())
+                    && ((self.opts.bundle.is_none() && !enhanced::present())
+                        || (self.opts.bundle.is_some() && self.opts.ort.is_none()))
                 {
                     *code = "missing_component";
-                    anyhow::bail!("specify --premise-bundle and --ort-lib for hpsearch")
+                    anyhow::bail!("run leanidx install enhanced or specify --premise-bundle and --ort-lib for hpsearch")
                 }
                 let mut models = if c.profile.starts_with("sparse-") {
                     Some(Models::from_sparse(
@@ -536,7 +563,20 @@ impl<'a> Reader<'a> {
     }
 }
 fn main() -> Result<()> {
-    let args = Cli::parse();
+    let mut args = Cli::parse();
+    // Keep the on-disk and JSON protocol profile stable.
+    let profile = match &mut args.command {
+        Command::Index(config) => Some(&mut config.premise_profile),
+        Command::Setup {
+            premise_profile, ..
+        } => Some(premise_profile),
+        _ => None,
+    };
+    if let Some(name) = profile {
+        if name == "enhanced" {
+            *name = "hpsearch".to_owned();
+        }
+    }
     ensure!((1..=256).contains(&args.threads), "invalid thread count");
     let opts = Settings {
         dense_backend: args.dense_backend,
@@ -551,6 +591,26 @@ fn main() -> Result<()> {
             .build_global()?;
     }
     match args.command {
+        Command::Install {
+            from, stop_on_eof, ..
+        } => enhanced::manage(
+            "install",
+            from.as_deref(),
+            args.offline,
+            stop_on_eof,
+            args.json,
+        ),
+        Command::Models { action } => enhanced::manage(
+            match action {
+                enhanced::Action::List => "list",
+                enhanced::Action::Verify => "verify",
+            },
+            None,
+            true,
+            false,
+            args.json,
+        ),
+        Command::Uninstall { .. } => enhanced::manage("uninstall", None, true, false, args.json),
         Command::Setup {
             repo,
             premise_profile,
@@ -565,7 +625,7 @@ fn main() -> Result<()> {
                     }
                 })?;
             let mut report = json!({"version":1,"ok":true,"op":"setup","profile":premise_profile,
-                "cli":env!("CARGO_PKG_VERSION"),"mathlib":packs});
+                "cli":env!("CARGO_PKG_VERSION"),"mathlib":packs,"enhanced":enhanced::info()});
             if premise_profile == "hpsearch" {
                 report["encoder_revision"] = json!(inference::CITE_REVISION);
             }

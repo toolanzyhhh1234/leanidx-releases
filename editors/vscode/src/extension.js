@@ -99,7 +99,7 @@ function activate(context) {
         log.appendLine(String(error))
         void window.showErrorMessage(error.message, 'Show Output', 'Settings').then(action => {
             if (action === 'Show Output') log.show()
-            if (action === 'Settings') void commands.executeCommand('workbench.action.openSettings', '@ext:toolanzyhhh1234.leanidx')
+            if (action === 'Settings') void commands.executeCommand('workbench.action.openSettings', '@ext:leanidx.leanidx')
         })
     }
 

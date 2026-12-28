@@ -2,12 +2,13 @@
   "name": "leanidx",
   "displayName": "Leanidx",
   "description": "Search Lean declarations and find premises for a proof goal using a local CPU index.",
-  "version": "0.4.10",
-  "publisher": "toolanzyhhh1234",
+  "version": "0.4.14",
+  "publisher": "leanidx",
+  "icon": "media/leanidx.png",
   "license": "Apache-2.0",
   "repository": { "type": "git", "url": "https://github.com/toolanzyhhh1234/leanidx-releases.git", "directory": "editors/vscode" },
   "files": [
-    "README.md", "LICENSE", "media/search.svg",
+    "README.md", "LICENSE", "media/search.svg", "media/leanidx.png",
     "src/catalog.js", "src/context.js", "src/download.js", "src/extension.js",
     "src/packs.js", "src/session.js", "src/setup.js", "src/target.js"
   ],
@@ -92,7 +93,7 @@
       "properties": {
         "leanidx.executable": {
           "type": "string", "default": "", "scope": "machine",
-          "description": "Absolute path to the leanidx executable on the workspace host. Leave empty to search PATH."
+          "description": "Absolute path to the leanidx executable on the workspace host. Leave empty for the bundled engine. Unbundled builds search PATH."
         },
         "leanidx.indexDirectory": {
           "type": "string", "default": "", "scope": "machine",
@@ -120,7 +121,7 @@
           "enumItemLabels": ["Standard", "Enhanced", "Basic", "Sparse token overlap"],
           "enumDescriptions": [
             "Recommended. Uses mathematical symbols, structure and proof citations. No downloads.",
-            "Adds semantic matching. Requires the Enhanced model bundle and ONNX Runtime CPU.",
+            "Adds semantic matching. Run Set Up Leanidx to install the model and CPU runtime.",
             "Uses keywords and proof citations without a trained model.",
             "Advanced option. Uses the token overlap ranker from a trusted local bundle."
           ],
@@ -128,11 +129,11 @@
         },
         "leanidx.ortLibrary": {
           "type": "string", "default": "", "scope": "machine",
-          "description": "Absolute path to a trusted ONNX Runtime CPU shared library for the native CLI. Leave empty to use LEANIDX_ORT_LIB."
+          "description": "Optional absolute path to a trusted ONNX Runtime CPU library for a custom bundle. Managed Enhanced uses its verified runtime."
         },
         "leanidx.premiseBundle": {
           "type": "string", "default": "", "scope": "machine",
-          "description": "Absolute path to a trusted local model bundle for Enhanced or Sparse token overlap. Standard and Basic ignore this setting."
+          "description": "Leave empty for managed Enhanced. Set a trusted absolute bundle path for manual setup or Sparse token overlap. Standard and Basic ignore this setting."
         },
         "leanidx.denseBackend": {
           "type": "string", "enum": ["cpu", "metal", "cuda"], "default": "cpu", "scope": "machine",

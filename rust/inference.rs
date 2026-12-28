@@ -1,5 +1,5 @@
 //! CPU inference for the pinned hpsearch and printed-feature rankers.
-//! Only an explicit host-supplied bundle and runtime may load model code.
+//! Use explicit host paths or the verified, pinned Enhanced installation.
 //! Snapshot paths are never used to discover libraries or weights.
 
 #[path = "trees.rs"]
@@ -28,9 +28,11 @@ const TOKENIZER: &str = "tokenizer.json";
 pub(crate) const TOKEN_SHA: &str =
     "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30";
 pub(crate) const CITE_REVISION: &str = "afdd9683ab7bf64360b0ba82671e73221c3d4e66";
-const DOC_SHA: &str = "19c9938e93cca27d3ae3d8a27bed3f1e708f0586eef58f7fd80a97074ca104f8";
-const STATE_SHA: &str = "4035acfb5d23c353c4fbf369b266b8b5daddfbeb2f86428da68b1b06d48731df";
-const RANKER_SHA: &str = "c99c7d61f7b8d335b2e2a2ff086a641d27afaa282bab0533e6b3c36496ce7060";
+pub(crate) const DOC_SHA: &str = "19c9938e93cca27d3ae3d8a27bed3f1e708f0586eef58f7fd80a97074ca104f8";
+pub(crate) const STATE_SHA: &str =
+    "4035acfb5d23c353c4fbf369b266b8b5daddfbeb2f86428da68b1b06d48731df";
+pub(crate) const RANKER_SHA: &str =
+    "c99c7d61f7b8d335b2e2a2ff086a641d27afaa282bab0533e6b3c36496ce7060";
 const RECIPE: &str = "hpsearch-cite-afdd968-v1:cls:256:right:pad50283:single";
 pub(crate) const CITE_IDENTITY: [&str; 4] = [RECIPE, DOC_SHA, STATE_SHA, TOKEN_SHA];
 const DIM: usize = 256;
@@ -93,6 +95,36 @@ fn verified(dir: &Path, file: &str, expected: &str) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+// This module is linked only into the standalone native executable. ort uses
+// LoadLibraryExW with default flags. Constrain dependency resolution before
+// the first load, including delay loads for the remainder of the process.
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[allow(unsafe_code)]
+fn restrict_runtime_search(path: &Path) -> Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::System::LibraryLoader::{
+        AddDllDirectory, SetDefaultDllDirectories, LOAD_LIBRARY_SEARCH_SYSTEM32,
+        LOAD_LIBRARY_SEARCH_USER_DIRS,
+    };
+    let parent = path.parent().context("missing ONNX Runtime directory")?;
+    ensure!(parent.is_absolute(), "expected absolute runtime directory");
+    let wide: Vec<_> = parent.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: The canonical directory is NUL-terminated and live throughout
+    // the call. INIT selects a single trusted runtime for this process.
+    unsafe {
+        if SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_USER_DIRS)
+            == 0
+        {
+            return Err(std::io::Error::last_os_error()).context("restrict DLL search path");
+        }
+        if AddDllDirectory(wide.as_ptr()).is_null() {
+            return Err(std::io::Error::last_os_error())
+                .context("register trusted ONNX Runtime directory");
+        }
+    }
+    Ok(())
+}
+
 fn init_runtime(lib: &Path) -> Result<()> {
     // ort uses a process-global runtime. Pin it before constructing any
     // sessions, ignoring environment and workspace library search paths.
@@ -104,6 +136,10 @@ fn init_runtime(lib: &Path) -> Result<()> {
     let path = lib.canonicalize()?;
     let name = path.to_str().context("ONNX Runtime path must be UTF-8")?;
     let (actual, status) = INIT.get_or_init(|| {
+        #[cfg(all(windows, target_arch = "x86_64"))]
+        if let Err(error) = restrict_runtime_search(&path) {
+            return (path.clone(), Err(format!("{error:#}")));
+        }
         // The dynamic loader in ort can panic for a malformed runtime or
         // unsupported ABI. Keep a failure sticky to prevent path fallback.
         let result = std::panic::catch_unwind(|| ort::init_from(name).commit())

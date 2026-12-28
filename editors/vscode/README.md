@@ -4,13 +4,14 @@ Find Lean 4 declarations by name or notation, or ask which theorems might help w
 
 ## First-run setup
 
-The VSIX connects to a **separate Leanidx v0.4 executable**. Download the [Windows x64 or Linux x64 beta kit](https://github.com/toolanzyhhh1234/leanidx-releases/releases) for your workspace host. Each kit includes both files.
+The platform packages include the native engine for **Windows x64**, **Linux x64** (glibc 2.28+ with the GCC runtime, including WSL2) and **Apple Silicon** (macOS 14+). Basic and Standard work offline immediately. Enhanced is optional.
 
-1. Extract the kit to a permanent folder outside your project. On Linux, run `chmod +x leanidx` in the extracted folder if needed.
-2. In VS Code 1.90 or later, open **Extensions → … → Install from VSIX** and select the `.vsix` file. For WSL or SSH, install the extension and matching executable on the remote host.
-3. Open a trusted Lean project folder and a saved `.lean` file. To try a smaller first index, turn off **Leanidx › Include Dependencies** in User Settings before continuing. This limits results to your project.
-4. Run **Leanidx: Set Up Leanidx** from the Command Palette. If asked, enter the absolute path to `leanidx.exe` on Windows or `leanidx` on Linux. You can also set **Leanidx › Executable** in User Settings.
-5. Choose **Standard → Save and start indexing**. The first build with Mathlib can take several minutes. Subsequent saves update the index automatically.
+1. Install **Leanidx** (`leanidx.leanidx`) in VS Code 1.90 or later. For WSL or SSH, install it on the remote workspace host. For manual installation, select the matching platform VSIX using **Extensions → … → Install from VSIX**.
+2. If you used the original GitHub beta, uninstall the old `toolanzyhhh1234.leanidx` extension to avoid duplicate commands. Clear **Leanidx › Executable** in User Settings to switch from an explicit CLI path to the included engine.
+3. Open a trusted Lean project folder and a saved `.lean` file. For a smaller first index, turn off **Leanidx › Include Dependencies** in User Settings.
+4. Run **Leanidx: Set Up Leanidx** from the Command Palette and choose **Standard → Save and start indexing**. The first build with Mathlib can take several minutes. Subsequent saves update the index automatically.
+
+For source builds or a universal VSIX without a bundled engine, install a [standalone Leanidx v0.4 CLI](https://github.com/toolanzyhhh1234/leanidx-releases/releases) on the workspace host and add it to PATH or set **Leanidx › Executable** to its absolute path.
 
 ## Find and use a premise
 
@@ -39,7 +40,21 @@ Change modes with **Leanidx: Set Up Leanidx**. This affects managed projects on 
 | **Standard** (default) | Symbolic ranking with mathematical structure and proof citations | Ranker built into the executable |
 | **Enhanced** | Additional semantic matching for proof goals | [Enhanced v1 model](https://huggingface.co/toolazyhhh123/leanidx-enhanced) and ONNX Runtime CPU |
 
-For Enhanced, verify the SHA-256 of `leanidx-enhanced-v1.zip` before extracting it outside your project. The v1 digest is `2e388ebf2eef7df8b174bf44b0195c4800e51c8c63641194a91c2a5b8f9044e0`. In setup, select the extracted folder containing `manifest.json` and the absolute path to your trusted ONNX Runtime shared library (`.dll`, `.so` or `.dylib`). The extension checks both encoders before saving. The advanced **Sparse token overlap** setting requires a separate compatible ranker.
+### Enable Enhanced
+
+Run **Leanidx: Set Up Leanidx → Enhanced → Download and enable Enhanced**. The bundled engine downloads the model from Hugging Face and Microsoft's CPU runtime from PyPI. No Python, account or GPU is needed. Allow about 350 MiB of free space during installation, plus room for your project index.
+
+| Workspace host | One-time download |
+| --- | ---: |
+| Windows x64 | 132 MiB |
+| Linux x64 or WSL2 | 142 MiB |
+| macOS on Apple Silicon | 137 MiB |
+
+Leanidx verifies the archives by SHA-256 and tests both encoders locally with fixed inputs. Choose **Save and start indexing** to switch modes. Until you save, your current settings stay in effect. A large dependency such as Mathlib can take much longer to index in Enhanced. To try a project on its own first, turn off **Include Dependencies**.
+
+Projects on the same host share the installation. Use **Use installed Enhanced** to switch back offline. On an offline host, **Install from a local folder** accepts the original model ZIP and runtime wheel named in the prompt. Leave both archives intact. **Use custom paths** accepts an extracted model and a trusted ONNX Runtime library. Saving a managed installation clears those custom path settings. Older external executables may only offer manual setup. Clear **Leanidx › Executable** to use the bundled installer.
+
+The advanced **Sparse token overlap** setting requires a separate compatible ranker.
 
 ## Indexing and privacy
 
@@ -52,6 +67,7 @@ For Enhanced, verify the SHA-256 of `leanidx-enhanced-v1.zip` before extracting 
 ## Troubleshooting
 
 - **Missing or outdated results** — Save your changes and run **Refresh Results**. Goal visibility is approximate. Check any suggested proof in Lean.
+- **Enhanced runtime failed to load** — On Windows, check the [Microsoft Visual C++ x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). Linux needs the system C++ runtime. Standard works without the Enhanced runtime.
 - **Executable not found** — Check **Leanidx › Executable** on the workspace host. In WSL, use a Linux executable and preferably keep the project and cache under your Linux home directory.
 - **Slow first build** — Check **Leanidx: Show Output** for progress. **Cancel and Stop Project** stops the watcher and reader. Your next query restarts them.
 - **Prebuilt index** — In a single-folder window, **Index Directory** opens a read-only index. Run a matching CLI watcher separately or clear this setting to resume managed indexing.

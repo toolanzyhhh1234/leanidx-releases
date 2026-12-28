@@ -32,7 +32,7 @@ pub struct Options {
         long,
         default_value = symbolic::PROFILE,
         default_value_if("no_premises", "true", "baseline"),
-        value_parser = ["baseline", "sparse-bag", symbolic::PROFILE, "hpsearch"]
+        value_parser = ["baseline", "sparse-bag", symbolic::PROFILE, "hpsearch", "enhanced"]
     )]
     pub premise_profile: String,
     /// Publish project-only sparse results before the first dense build.

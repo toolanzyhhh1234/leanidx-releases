@@ -1,5 +1,6 @@
 'use strict'
 
+const {createInterface} = require('node:readline')
 const {execFile} = require('node:child_process')
 const {promisify} = require('node:util')
 const fs = require('node:fs/promises')
@@ -43,6 +44,69 @@ async function inspect({bin, cwd, root, profile = DEFAULT_PROFILE, bundle, ort},
         throw new UnsupportedCli('Enhanced requires the Leanidx v0.4 native executable and the matching Enhanced bundle.')
     }
     return data
+}
+
+// Installation is the only setup action allowed to download. The CLI owns
+// the artifact pins, cache, extraction, inference smoke test and activation.
+function installEnhanced({bin, cwd, local, reuse}, progress, token) {
+    const args = ['install', 'enhanced', '--json', '--stop-on-eof']
+    if (local) args.push('--from', local)
+    if (local || reuse) args.push('--offline')
+    return new Promise((resolve, reject) => {
+        if (token.isCancellationRequested) return resolve(false)
+        const child = execFile(bin, args, {cwd, env: cliEnvironment(), windowsHide: true,
+            timeout: 1200000, maxBuffer: 65536}, (error, stdout) => {
+            listener.dispose()
+            if (token.isCancellationRequested) return resolve(false)
+            let data
+            try { data = JSON.parse(stdout) } catch { /* No protocol response. */ }
+            if (error || data?.version !== 1 || data.op !== 'install' || !data.ok || !data.enhanced?.installed) {
+                const reason = data?.error?.message || 'Check your connection, free disk space and CLI version.'
+                return reject(new Error('Enhanced setup failed. ' + reason + ' Your current mode is unchanged.'))
+            }
+            resolve(true)
+        })
+        const listener = token.onCancellationRequested(() => child.stdin.end())
+        createInterface({input: child.stderr}).on('line', line => {
+            const match = /^(.*) (\d+)%$/.exec(line)
+            if (match) progress.report({message: (match[1].endsWith('.whl') ? 'ONNX Runtime' : 'Enhanced model') + ' · ' + match[2] + '%'})
+            else if (line.startsWith('Testing ')) progress.report({message: line})
+        })
+    })
+}
+
+async function chooseEnhanced(vscode, info, bin, cwd, install) {
+    const {window} = vscode
+    const size = Math.ceil(info.bytes / 1048576)
+    const options = [info.damaged
+        ? {label: 'Enhanced needs repair', repair: true,
+            detail: [info.problem, 'For missing or corrupt files, close Enhanced sessions and run leanidx uninstall enhanced before reinstalling.'].filter(Boolean).join(' ')}
+        : info.installed
+        ? {label: 'Use installed Enhanced', detail: 'Check both encoders offline. No downloads.', reuse: true}
+        : {label: 'Download and enable Enhanced', description: size + ' MiB',
+            detail: 'Model from Hugging Face · ONNX Runtime CPU from PyPI · No Python needed.'}]
+    if (!info.installed && !info.damaged) options.push({label: 'Install from a local folder',
+        detail: 'Use a downloaded model ZIP and runtime wheel offline.', local: true})
+    options.push({label: 'Use custom paths', detail: 'Select an extracted model and a trusted ONNX Runtime library.', manual: true})
+    const choice = await window.showQuickPick(options, {
+        title: 'Enhanced · Optional local installation', ignoreFocusOut: true,
+        placeHolder: 'Managed files are shared by projects on this host. Esc cancels.'})
+    if (choice?.repair) {
+        void window.showInformationMessage(choice.detail)
+        return
+    }
+    if (!choice || choice.manual) return choice
+    let local
+    if (choice.local) {
+        local = await window.showInputBox({title: 'Enhanced archives · Absolute folder on this host',
+            prompt: 'Folder containing ' + info.model_file + ' and ' + info.runtime_file, ignoreFocusOut: true,
+            validateInput: input => path.isAbsolute(input) ? undefined : 'Enter an absolute path.'})
+        if (!local) return
+    }
+    const ok = await window.withProgress({location: vscode.ProgressLocation.Notification,
+        title: choice.reuse ? 'Leanidx · Checking Enhanced' : 'Leanidx · Installing Enhanced', cancellable: true},
+        (progress, token) => install({bin, cwd, local, reuse: choice.reuse}, progress, token))
+    if (ok) return choice
 }
 
 function summary(packs, includeDeps) {
@@ -92,7 +156,7 @@ async function save(settings, target, values) {
     }
 }
 
-async function setup(vscode, folder, cwd, log, {probe = inspect, installFirst = false, deferComparison = process.platform === 'win32'} = {}) {
+async function setup(vscode, folder, cwd, log, {probe = inspect, install = installEnhanced, installFirst = false, deferComparison = process.platform === 'win32'} = {}) {
     const {window, workspace} = vscode
     if (!workspace.isTrusted) throw new Error('Trust this workspace before running Leanidx.')
     const settings = workspace.getConfiguration('leanidx')
@@ -154,7 +218,10 @@ async function setup(vscode, folder, cwd, log, {probe = inspect, installFirst = 
             {label: modeName(DEFAULT_PROFILE), description: hint('Recommended', packs.sparse_matches),
                 detail: 'Matches symbols, structure and proof citations. No downloads.', profile: DEFAULT_PROFILE},
             {label: modeName('hpsearch'), description: hint('Higher accuracy', packs.dense_matches),
-                detail: 'Adds semantic matching. Requires a 115 MiB model bundle and ONNX Runtime CPU.', profile: 'hpsearch'},
+                detail: report.enhanced?.damaged ? 'Managed Enhanced needs repair. Select for instructions or custom paths.'
+                    : report.enhanced?.installed ? 'Semantic matching · Enhanced installed on this host.'
+                    : report.enhanced ? 'Semantic matching · Optional download (' + Math.ceil(report.enhanced.bytes / 1048576) + ' MiB).'
+                    : 'Adds semantic matching. Requires a 115 MiB model bundle and ONNX Runtime CPU.', profile: 'hpsearch'},
             {label: modeName('baseline'), description: hint('Model-free', packs.sparse_matches),
                 detail: 'Uses keywords and proof citations without a trained model.', profile: 'baseline'},
             ...(root && !packs.compared && (packs.sparse || packs.dense) ? [
@@ -169,7 +236,18 @@ async function setup(vscode, folder, cwd, log, {probe = inspect, installFirst = 
     if (!picked) return
     const {profile, label} = picked
     if (!profile) return
-    if (needsBundle(profile)) {
+    let managed = false
+    if (profile === 'hpsearch' && report.enhanced) {
+        const choice = await chooseEnhanced(vscode, report.enhanced, bin, cwd, install)
+        if (!choice) return
+        managed = !choice.manual
+    }
+    if (managed) {
+        // Empty paths select the versioned, verified host cache. Never persist
+        // its DLL path as a trusted manual override.
+        changes.premiseBundle = ''
+        changes.ortLibrary = ''
+    } else if (needsBundle(profile)) {
         const bundle = await pathInput(window, 'Premise bundle · ' + label,
             'Choose a trusted local export. No files will be downloaded.', settings.get('premiseBundle'), true)
         if (!bundle) return
@@ -204,4 +282,4 @@ async function setup(vscode, folder, cwd, log, {probe = inspect, installFirst = 
     void window.showInformationMessage('Leanidx · Saved ' + label + '. ' + note)
 }
 
-module.exports = {inspect, summary, reuse, save, setup}
+module.exports = {installEnhanced, inspect, summary, reuse, save, setup}

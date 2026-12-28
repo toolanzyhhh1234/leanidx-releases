@@ -1,0 +1,70 @@
+{
+  "darwin-arm64": {
+    "url": "https://files.pythonhosted.org/packages/6f/a4/480cd367bc135dd9951c89d461cc6af6be9302cd2ce91e231f6cb0e7ee1b/onnxruntime-1.32.0-cp312-cp312-macosx_14_0_arm64.whl",
+    "bytes": 22519308,
+    "sha": "d52510bbbcc880c13b826f7d75cdf33ac5cf0bb864d960000fc29ce73f0cb83e",
+    "members": {
+      "onnxruntime/ThirdPartyNotices.txt": {
+        "bytes": 334795,
+        "sha256": "d8696258afcf9df7827a5e01d6b6d55ee9b461b4e82020f5f48242deb9cc2270"
+      },
+      "onnxruntime/LICENSE": {
+        "bytes": 1073,
+        "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
+      },
+      "onnxruntime/capi/libonnxruntime.1.32.0.dylib": {
+        "bytes": 35272344,
+        "sha256": "fa585fabbea65b823b9a8f7e27d46aee3989d1be7e36b528203d3a1fd613aae7"
+      }
+    },
+    "library": "libonnxruntime.1.32.0.dylib"
+  },
+  "linux-x64": {
+    "url": "https://files.pythonhosted.org/packages/a3/81/55845186c20cba59f614991f4065dea148e48eeb9749893768c85ce64327/onnxruntime-1.32.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+    "bytes": 27780211,
+    "sha": "99e1074c4b2197accd5073052a465361be17b89c093b8ffb6e6bd8f986c52df8",
+    "members": {
+      "onnxruntime/LICENSE": {
+        "bytes": 1073,
+        "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
+      },
+      "onnxruntime/ThirdPartyNotices.txt": {
+        "bytes": 334795,
+        "sha256": "d8696258afcf9df7827a5e01d6b6d55ee9b461b4e82020f5f48242deb9cc2270"
+      },
+      "onnxruntime/capi/libonnxruntime.so.1.32.0": {
+        "bytes": 34824680,
+        "sha256": "6c1585d1bbf45b0712ea4a21b705c5fcb4ba04ff2e30f1fbf81a49faf658638f"
+      },
+      "onnxruntime/capi/libonnxruntime_providers_shared.so": {
+        "bytes": 14632,
+        "sha256": "8ef51f6bf2c621fc129f625b22241fa6f9a5870bc08eaf2fdd279169ec40d09a"
+      }
+    },
+    "library": "libonnxruntime.so.1.32.0"
+  },
+  "win32-x64": {
+    "url": "https://files.pythonhosted.org/packages/a9/3e/27039badc39a1b01628b6b40b1ff1bf4a886e6dfb2f311c483606b7c86f7/onnxruntime-1.32.0-cp312-cp312-win_amd64.whl",
+    "bytes": 16698767,
+    "sha": "efe7456952c243a05a53d5b8732953625144642c2f3989094277f6217f0c0c40",
+    "members": {
+      "onnxruntime/LICENSE": {
+        "bytes": 1094,
+        "sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674"
+      },
+      "onnxruntime/ThirdPartyNotices.txt": {
+        "bytes": 341120,
+        "sha256": "bf8073fd6a112ac2a656bb60799652127e881689e51d37ad20df446cd5188b2d"
+      },
+      "onnxruntime/capi/onnxruntime.dll": {
+        "bytes": 22668640,
+        "sha256": "443c0065fcdba17618ddef05050308f4b471893c5c7da0337d6957c9073ad8a7"
+      },
+      "onnxruntime/capi/onnxruntime_providers_shared.dll": {
+        "bytes": 21816,
+        "sha256": "b7ce00a1246473401b9b7fed2816852c1f9ecd70f2e68a136761c40d6523b712"
+      }
+    },
+    "library": "onnxruntime.dll"
+  }
+}

@@ -1,6 +1,6 @@
 [package]
 name = "leanidx-core"
-version = "0.4.0-dev.31"
+version = "0.4.0-dev.33"
 edition = "2021"
 rust-version = "1.88"
 license = "Apache-2.0"
@@ -26,6 +26,8 @@ native = [
     "dep:anyhow",
     "dep:clap",
     "dep:zip",
+    "dep:ureq",
+    "dep:rustls",
     "dep:regex",
     "dep:rust-stemmers",
     "dep:ignore",
@@ -53,6 +55,8 @@ native = [
 anyhow = { version = "1", optional = true }
 clap = { version = "4.5", optional = true, features = ["derive","env"] }
 zip = { version = "2.4", optional = true, default-features = false, features = ["deflate"] }
+ureq = { version = "3.6.1", optional = true, default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std", "tls12"] }
 regex = { version = "1", optional = true }
 rust-stemmers = { package = "snowball_stemmers_rs", version = "=1.1.0", optional = true }
 ignore = { version = "0.4", optional = true }
@@ -85,7 +89,7 @@ objc2-metal = { version = "0.3.2", optional = true, default-features = false, fe
 ] }
 
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
-windows-sys = { version = "0.61", optional = true, features = ["Win32_Storage_FileSystem", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", optional = true, features = ["Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_System_LibraryLoader"] }
 
 [profile.release]
 strip = "symbols"

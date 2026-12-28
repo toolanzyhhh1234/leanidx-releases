@@ -6,7 +6,8 @@ const path = require('node:path')
 const {createInterface} = require('node:readline')
 
 // Keep persisted CLI identifiers separate from the names shown in VS Code.
-const modes = require('../package.json').contributes.configuration.properties['leanidx.managedProfile']
+const manifest = require('../package.json')
+const modes = manifest.contributes.configuration.properties['leanidx.managedProfile']
 const DEFAULT_PROFILE = modes.default
 function modeName(profile = DEFAULT_PROFILE) {
     return modes.enumItemLabels[modes.enum.indexOf(profile)] ?? profile
@@ -52,16 +53,33 @@ async function sourcePath(root, file, toolchain, module) {
     return source
 }
 
-async function executable(configured, roots, search = process.env.PATH || '') {
+async function executable(configured, roots, search = process.env.PATH || '',
+    target = manifest.leanidxTarget, extension = path.join(__dirname, '..')) {
     if (configured) {
         if (!path.isAbsolute(configured)) throw new Error('Set leanidx.executable to an absolute path.')
         return configured
+    }
+    const name = process.platform === 'win32' ? 'leanidx.exe' : 'leanidx'
+    // Only the packaging step declares a target. Never probe the workspace or
+    // silently run a different PATH binary if a bundled install is damaged.
+    if (target !== undefined) {
+        if (target !== process.platform + '-' + process.arch) {
+            throw new Error('Install the Leanidx extension for this workspace host (' + process.platform + '-' + process.arch + ').')
+        }
+        try {
+            const bin = path.join(await fs.realpath(extension), 'bin')
+            const file = path.join(bin, name)
+            if (!(await fs.lstat(bin)).isDirectory() || !(await fs.lstat(file)).isFile()) throw new Error()
+            await fs.access(file, constants.X_OK)
+            return file
+        } catch {
+            throw new Error('The bundled Leanidx engine is missing or inaccessible. Reinstall the extension or set leanidx.executable.')
+        }
     }
     const folders = await Promise.all(roots.map(root => fs.realpath(root)))
     for (const dir of search.split(path.delimiter)) {
         if (!path.isAbsolute(dir)) continue
         try {
-            const name = process.platform === 'win32' ? 'leanidx.exe' : 'leanidx'
             const file = await fs.realpath(path.join(dir, name))
             if (folders.some(root => inside(root, file))) continue
             await fs.access(file, constants.X_OK)
@@ -147,7 +165,7 @@ class Session {
             if (this.closed) return reject(new Error('Leanidx session stopped.'))
             this.rejectStart = reject
             if (external) return resolve()
-            if (needsBundle(profile) && !bundle) {
+            if (needsBundle(profile) && !bundle && !dense) {
                 return reject(new Error('Set Leanidx › Premise Bundle to a trusted local bundle or select Standard.'))
             }
             const args = ['index', root, '--out', index, '--watch', '--stop-on-eof', '--json', '--offline',
@@ -157,7 +175,7 @@ class Session {
                 if (this.options.pollDependencies) args.push('--poll-deps')
             }
             args.push('--premise-profile', profile)
-            if (needsBundle(profile)) args.push('--premise-bundle', bundle)
+            if (needsBundle(profile) && bundle) args.push('--premise-bundle', bundle)
             if (dense && threads > 1) args.push('--threads', String(threads))
             if (dense && ort) args.push('--ort-lib', ort)
             this.launch(args, data => {

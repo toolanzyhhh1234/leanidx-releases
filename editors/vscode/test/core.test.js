@@ -209,8 +209,8 @@ test('retired dense settings cannot launch a managed watcher', async () => {
     }
 })
 
-test('managed bundle profiles require an explicit model path before spawning the CLI', async () => {
-    const live = new Session({profile: 'hpsearch'}, {})
+test('custom sparse ranking still requires an explicit model path before spawning the CLI', async () => {
+    const live = new Session({profile: 'sparse-bag'}, {})
     await assert.rejects(live.start(), /Premise Bundle/)
     assert.equal(live.children.size, 0)
 })
@@ -304,22 +304,52 @@ test('managed mode switches wait for the previous watcher even across a cancelle
         const events = {log() {}, failed() {}, published() {}}
         const create = profile => new Session({...options, profile}, events)
         let live = create('baseline')
-        t.after(() => live.dispose())
-        await live.start()
-        for (let i = 0; i < 12; i++) {
-            const previous = live
-            previous.dispose()
-            if (i % 2) {
-                const cancelled = create('baseline')
-                const starting = cancelled.start()
-                cancelled.dispose()
-                await assert.rejects(starting, /stopped/)
-                assert.equal(cancelled.children.size, 0)
+        try {
+            await live.start()
+            for (let i = 0; i < 12; i++) {
+                const previous = live
+                previous.dispose()
+                if (i % 2) {
+                    const cancelled = create('baseline')
+                    const starting = cancelled.start()
+                    cancelled.dispose()
+                    await assert.rejects(starting, /stopped/)
+                    assert.equal(cancelled.children.size, 0)
+                }
+                const profile = i % 2 ? 'baseline' : 'sparse-both'
+                live = create(profile)
+                const health = await live.request({op: 'health'})
+                assert.equal(health.profile, profile)
+                assert.equal(previous.children.size, 0)
             }
-            const profile = i % 2 ? 'baseline' : 'sparse-both'
-            live = create(profile)
-            const health = await live.request({op: 'health'})
-            assert.equal(health.profile, profile)
-            assert.equal(previous.children.size, 0)
+        } finally {
+            // Windows holds the fixture's working directory until both
+            // children exit. Finish shutdown before the fixture cleanup hook.
+            await live.dispose()
         }
     })
+
+test('platform packages prefer an explicit override, then their engine, and never fall through to PATH', async t => {
+    const {tmp, root} = await fixture(t)
+    const target = process.platform + '-' + process.arch
+    const name = process.platform === 'win32' ? 'leanidx.exe' : 'leanidx'
+    const external = path.join(tmp, name)
+    const extension = path.join(tmp, 'installed extension')
+    const bin = path.join(extension, 'bin')
+    await fs.mkdir(bin, {recursive: true})
+    const file = path.join(bin, name)
+    await fs.writeFile(external, '', {mode: 0o755})
+    assert.equal(await executable('', [root], tmp), await fs.realpath(external))
+    await assert.rejects(executable('', [root], tmp, target, extension), /missing or inaccessible/)
+    await fs.writeFile(file, '', {mode: 0o755})
+    assert.equal(await executable('', [root], tmp, target, extension), await fs.realpath(file))
+    assert.equal(await executable(external, [root], tmp, target, extension), external)
+    await assert.rejects(executable('', [root], tmp, 'wrong-arch', extension), /workspace host/)
+    if (process.platform !== 'win32') {
+        await fs.chmod(file, 0o600)
+        await assert.rejects(executable('', [root], tmp, target, extension), /missing or inaccessible/)
+        await fs.unlink(file)
+        await fs.symlink(external, file)
+        await assert.rejects(executable('', [root], tmp, target, extension), /missing or inaccessible/)
+    }
+})
